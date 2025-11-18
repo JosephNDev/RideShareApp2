@@ -48,14 +48,53 @@ export default function RiderHome({ user, currentRole = 'RIDER', onRoleChange, o
     }
   }, [toast]);
 
+  // Simple geocoding using Nominatim (OpenStreetMap)
+  const geocodeAddress = async (address: string) => {
+    try {
+      const response = await fetch(
+        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(address)}&format=json&limit=1`,
+        {
+          headers: {
+            'User-Agent': 'RideShare-MVP'
+          }
+        }
+      );
+      const data = await response.json();
+      if (data.length > 0) {
+        return {
+          lat: parseFloat(data[0].lat),
+          lng: parseFloat(data[0].lon)
+        };
+      }
+      return null;
+    } catch (error) {
+      console.error('Geocoding error:', error);
+      return null;
+    }
+  };
+
   const requestRideMutation = useMutation({
     mutationFn: async (data: { pickup: string; dropoff: string }) => {
+      // Geocode addresses to coordinates
+      const pickupCoords = await geocodeAddress(data.pickup);
+      const dropoffCoords = await geocodeAddress(data.dropoff);
+
+      if (!pickupCoords) {
+        throw new Error('Could not find pickup location');
+      }
+      if (!dropoffCoords) {
+        throw new Error('Could not find dropoff location');
+      }
+
+      console.log('Geocoded pickup:', pickupCoords);
+      console.log('Geocoded dropoff:', dropoffCoords);
+
       const response = await api.post('/rides/request', {
-        pickupLat: userLocation?.lat || 37.7749,
-        pickupLng: userLocation?.lng || -122.4194,
+        pickupLat: pickupCoords.lat,
+        pickupLng: pickupCoords.lng,
         pickupAddr: data.pickup,
-        dropoffLat: 37.7849,
-        dropoffLng: -122.4094,
+        dropoffLat: dropoffCoords.lat,
+        dropoffLng: dropoffCoords.lng,
         dropoffAddr: data.dropoff
       });
       return response.data;
