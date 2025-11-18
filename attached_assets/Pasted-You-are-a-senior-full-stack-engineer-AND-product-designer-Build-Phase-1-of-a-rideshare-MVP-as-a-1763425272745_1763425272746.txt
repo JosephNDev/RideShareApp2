@@ -1,0 +1,146 @@
+You are a senior full‑stack engineer AND product designer. Build **Phase 1** of a rideshare MVP as a single **Replit monolith** with a **gorgeous, mobile‑first UI** and fully working Rider flow:
+
+GOAL (Phase 1, Rider only):
+- A rider can: register/login → see a beautiful map centered on their location → set pickup & dropoff → get a price estimate → request a ride → see live status updates.
+- For testing, **seed a few drivers** with locations and auto‑assign the nearest driver on request (no driver UI yet).
+
+STACK & CONSTRAINTS
+- One Repl / one port: **Node.js + Express** backend, **Socket.IO** (events ready; can simulate accept), and **React + Vite** frontend served statically by Express.
+- DB: **Prisma + SQLite** now; keep schema ready to migrate to Postgres later.
+- Auth: Email/password with **bcrypt** and **JWT**. Access token short‑lived; refresh via **httpOnly** cookie.
+- Maps: **Mapbox GL JS**; token via `VITE_MAPBOX_TOKEN`. Use a clean, modern map style.
+- Design system: **Tailwind CSS + DaisyUI + Headless UI + Framer Motion + react-hot-toast + Heroicons**.
+- JavaScript only (no TypeScript). Heavy comments. Keep it beginner‑friendly.
+
+DESIGN & UX REQUIREMENTS (High Bar)
+- Mobile‑first, responsive: iPhone/Android small screens look premium.
+- Theme: **elegant dark mode** by default with subtle glassmorphism cards, soft shadows, rounded corners, tasteful gradients (no neon overload).
+- Components: sticky top navbar with brand + auth status; a **bottom sheet** for the ride request form; floating **primary CTA**; animated transitions with Framer Motion.
+- Visual polish: skeleton loaders for map/form; loading spinners on actions; success/error toasts; form validation messages.
+- Accessibility: color contrast AA+, focus states, keyboard reachable inputs.
+- Performance: lazy‑load map; keep Lighthouse mobile ≥ 85.
+
+DELIVERABLES (IN THIS ORDER)
+1) **Setup & install commands** (root + client). Include Prisma init + migrate. List which secrets to add in Replit.
+2) **Project tree** exactly like below (you may add small utils if needed):
+/
+├─ package.json
+├─ .replit
+├─ prisma/
+│  └─ schema.prisma
+├─ server/
+│  ├─ index.js                # Express + Socket.IO + static client + routes
+│  ├─ lib/
+│  │   ├─ prisma.js           # Prisma client
+│  │   ├─ auth.js             # JWT helpers (issue/verify), cookie utils
+│  │   ├─ geo.js              # haversine + bbox
+│  │   └─ pricing.js          # base + per-km estimate
+│  ├─ middleware/
+│  │   └─ requireAuth.js
+│  ├─ routes/
+│  │   ├─ auth.routes.js      # register/login/me/logout
+│  │   └─ rides.routes.js     # request ride, get ride by id
+│  ├─ sockets/
+│  │   └─ index.js            # wire rooms: rider:{userId}; emit ride:update
+│  └─ seed/
+│      └─ seedDrivers.js      # seed 2–3 drivers around a city
+└─ client/
+   ├─ index.html
+   ├─ vite.config.js
+   ├─ tailwind.config.js
+   ├─ postcss.config.js
+   ├─ package.json
+   └─ src/
+      ├─ main.jsx
+      ├─ App.jsx
+      ├─ styles.css
+      ├─ lib/
+      │   ├─ api.js           # axios instance with credentials
+      │   └─ socket.js        # Socket.IO client
+      ├─ components/
+      │   ├─ Navbar.jsx
+      │   ├─ BottomSheet.jsx  # Headless UI + Framer Motion
+      │   ├─ MapView.jsx      # Mapbox GL wrapper; markers for pickup/dropoff
+      │   ├─ RideRequestForm.jsx  # react-hook-form + zod schema
+      │   ├─ PrimaryButton.jsx
+      │   └─ Skeleton.jsx
+      └─ pages/
+          ├─ Login.jsx
+          ├─ RiderHome.jsx
+          └─ RideStatus.jsx
+
+3) **Prisma schema** (relationships ready for growth)
+- User { id, email unique, passwordHash, role: "RIDER"|"DRIVER"|"BOTH", createdAt }
+- RiderProfile { id pk, userId unique fk }
+- DriverProfile { id pk, userId unique fk, isOnline, lastLat, lastLng, lastSeenAt }
+- Vehicle (for later)
+- Ride { id, riderId fk, driverId fk?, status enum, pickupLat/lng, dropoffLat/lng, distanceKm?, priceCents?, timestamps }
+- RideStatus enum: REQUESTED, DRIVER_ASSIGNED, EN_ROUTE_PICKUP, IN_PROGRESS, COMPLETED, CANCELLED
+- Seed script inserts 2–3 online drivers with realistic lat/lng around a chosen city center.
+
+4) **Backend routes with full code** (Express + Prisma)
+- POST /api/auth/register  {email,password,name,role?} → create user, set refresh cookie, return user + access token
+- POST /api/auth/login     {email,password}            → set refresh cookie, return user + access token
+- GET  /api/auth/me        → current user
+- POST /api/auth/logout    → clear cookie
+- POST /api/rides/request  { pickup:{lat,lng,address?}, dropoff:{lat,lng,address?} }
+   Logic:
+   - validate inputs
+   - compute distance (haversine) + price (base + perKm)
+   - find nearest **seeded** online driver:
+       prefilter within ~5km bbox, then sort by haversine; pick nearest updated in last 60s
+   - create Ride(status="DRIVER_ASSIGNED"), persist priceCents, return { rideId, driverSummary, priceCents }
+   - emit Socket.IO `ride:update` to room rider:{userId} with the ride snapshot
+- GET /api/rides/:id       → ride details (status, driver summary, price)
+
+5) **Socket.IO (server + client)**
+- Server: join `rider:{userId}` room after auth; placeholder to simulate status changes (e.g., after 3s emit EN_ROUTE_PICKUP, after 10s emit COMPLETED).
+- Client: a single socket module; RiderStatus subscribes to `ride:update`.
+
+6) **Frontend (React + Vite) with BEAUTIFUL UI**
+- **Tailwind + DaisyUI**: configure theme tokens (colors, radii), dark mode `class`, glassmorphism card utilities.
+- **Navbar**: brand, auth status avatar, sign out; sticky, translucent blur background.
+- **RiderHome.jsx**:
+  - map full‑height viewport minus navbar
+  - floating gradient CTA “Request a Ride”
+  - **BottomSheet** opens with RideRequestForm (pickup/dropoff). Use Headless UI Dialog + Framer Motion for smooth spring animation.
+  - show **skeleton** until map & geolocation ready
+- **RideRequestForm.jsx**:
+  - use react-hook-form (+ zod resolver) for validation; inline errors
+  - Address inputs (text) + optional “Use current location” for pickup
+  - On submit: POST request; toast success/error
+- **RideStatus.jsx**:
+  - show driver card (avatar, car, rating placeholder), price, chip for status with soft animation
+  - subscribe to `ride:update`; fallback to polling every 5s
+- **MapView.jsx**:
+  - initialize Mapbox; pin rider, pickup, dropoff; fit bounds
+  - easy to theme markers (Tailwind‑styled elements or Mapbox markers)
+
+7) **Environment & Replit config**
+- Replit Secrets: `JWT_SECRET`, `DATABASE_URL="file:./dev.db"`, `VITE_MAPBOX_TOKEN`
+- CORS: `{ origin: true, credentials: true }` (monolith, same domain OK)
+- Cookies: refresh token as httpOnly, sameSite=lax; short‑lived access token
+
+8) **Scripts & Run**
+- Root `package.json`: `"dev": "npm run build:client && node server/index.js"`, `"build:client": "cd client && npm i && npm run build"`, `"prisma:studio": "npx prisma studio"`
+- Client `package.json`: add Tailwind/DaisyUI/Framer/Headless UI/Heroicons/react-hot-toast
+- Express must serve `/client/dist` via `express.static` and `app.get('*')` → `index.html`
+- Print step‑by‑step run instructions at the end:
+  1) Add secrets in Replit
+  2) `npx prisma migrate dev --name init`
+  3) Run seed script
+  4) `npm run dev`
+  5) Register, log in, request a ride → see nearest seeded driver + live updates
+
+9) **Definition of Done (functional + visual)**
+- ✅ Auth works; refresh cookie persists session
+- ✅ Map loads quickly; geolocation & markers visible
+- ✅ Pickup/dropoff validated; price estimate returned
+- ✅ Nearest **seeded** driver assigned; ride saved; status updates visible
+- ✅ UI is premium: dark mode default, bottom sheet animation, skeletons, toasts, focus states, and responsive layout
+- ✅ Clear README section (or printed instructions) with secrets, commands, and file tree
+
+FORMAT
+- For each file, print `// FILE: <path>` followed by full code in a fenced block.
+- Keep code concise, well‑commented, and beginner‑friendly.
+- If you must assume anything, note the assumption and proceed.
