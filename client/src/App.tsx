@@ -4,6 +4,8 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
 import Login from "@/pages/Login";
 import Register from "@/pages/Register";
 import RiderHome from "@/pages/RiderHome";
@@ -12,29 +14,68 @@ import RideStatusPage from "@/pages/RideStatus";
 import NotFound from "@/pages/not-found";
 
 function Router() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
   const [currentRole, setCurrentRole] = useState<'RIDER' | 'DRIVER'>('RIDER');
+  const { user, isLoading, isAuthenticated, login, register, logout } = useAuth();
+  const { toast } = useToast();
 
-  const handleLogin = (email: string, password: string) => {
-    console.log('User logged in:', email);
-    setIsAuthenticated(true);
+  const handleLogin = async (email: string, password: string) => {
+    try {
+      await login(email, password);
+      toast({
+        title: "Welcome back!",
+        description: "You've successfully logged in."
+      });
+    } catch (error: any) {
+      toast({
+        title: "Login failed",
+        description: error.response?.data?.error || "Invalid credentials",
+        variant: "destructive"
+      });
+      throw error;
+    }
   };
 
-  const handleRegister = (name: string, email: string, password: string) => {
-    console.log('User registered:', { name, email });
-    setIsAuthenticated(true);
+  const handleRegister = async (name: string, email: string, password: string) => {
+    try {
+      await register(name, email, password, currentRole);
+      toast({
+        title: "Account created!",
+        description: "Welcome to RideShare."
+      });
+    } catch (error: any) {
+      toast({
+        title: "Registration failed",
+        description: error.response?.data?.error || "Please try again",
+        variant: "destructive"
+      });
+      throw error;
+    }
   };
 
-  const handleLogout = () => {
-    console.log('User logged out');
-    setIsAuthenticated(false);
+  const handleLogout = async () => {
+    await logout();
+    setCurrentRole('RIDER');
+    toast({
+      title: "Logged out",
+      description: "You've been successfully logged out."
+    });
   };
 
   const handleRoleChange = (role: 'RIDER' | 'DRIVER') => {
-    console.log('Role changed to:', role);
     setCurrentRole(role);
   };
+
+  if (isLoading) {
+    return (
+      <div className="flex h-screen items-center justify-center">
+        <div className="text-center space-y-4">
+          <div className="h-12 w-12 mx-auto animate-spin rounded-full border-4 border-primary border-t-transparent" />
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return showRegister ? (
@@ -54,13 +95,27 @@ function Router() {
     <Switch>
       <Route path="/">
         {currentRole === 'RIDER' ? (
-          <RiderHome currentRole={currentRole} onRoleChange={handleRoleChange} />
+          <RiderHome 
+            user={user!}
+            currentRole={currentRole} 
+            onRoleChange={handleRoleChange}
+            onLogout={handleLogout}
+          />
         ) : (
-          <DriverHome />
+          <DriverHome 
+            user={user!}
+            onRoleChange={handleRoleChange}
+            onLogout={handleLogout}
+          />
         )}
       </Route>
       <Route path="/ride/:id">
-        <RideStatusPage currentRole={currentRole} onRoleChange={handleRoleChange} />
+        <RideStatusPage 
+          user={user!}
+          currentRole={currentRole} 
+          onRoleChange={handleRoleChange}
+          onLogout={handleLogout}
+        />
       </Route>
       <Route component={NotFound} />
     </Switch>

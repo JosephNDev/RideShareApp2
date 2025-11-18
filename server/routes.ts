@@ -1,15 +1,22 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
-import { storage } from "./storage";
+import authRoutes from "./routes/auth.routes";
+import ridesRoutes, { setSocketIO } from "./routes/rides.routes";
+import { initializeSocketIO } from "./sockets";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  // Register API routes
+  app.use('/api/auth', authRoutes);
+  app.use('/api/rides', ridesRoutes);
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
-
+  // Create HTTP server
   const httpServer = createServer(app);
+
+  // Initialize Socket.IO
+  const io = initializeSocketIO(httpServer);
+  
+  // Pass Socket.IO instance to routes that need it
+  setSocketIO(io);
 
   return httpServer;
 }

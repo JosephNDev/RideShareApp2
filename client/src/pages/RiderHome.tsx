@@ -1,34 +1,84 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
+import { useMutation } from "@tanstack/react-query";
 import Navbar from "@/components/Navbar";
 import MapView from "@/components/MapView";
 import BottomSheet from "@/components/BottomSheet";
 import RideRequestForm from "@/components/RideRequestForm";
 import { Button } from "@/components/ui/button";
 import { MapPin } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import api from "@/lib/api";
+import type { User } from "@shared/schema";
 
 interface RiderHomeProps {
+  user: User;
   currentRole?: 'RIDER' | 'DRIVER';
   onRoleChange?: (role: 'RIDER' | 'DRIVER') => void;
+  onLogout: () => void;
 }
 
-export default function RiderHome({ currentRole = 'RIDER', onRoleChange }: RiderHomeProps) {
+export default function RiderHome({ user, currentRole = 'RIDER', onRoleChange, onLogout }: RiderHomeProps) {
   const [showSheet, setShowSheet] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  
-  const user = {
-    name: "Sarah Johnson",
-    email: "sarah@example.com"
-  };
+  const [userLocation, setUserLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+
+  useEffect(() => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          setUserLocation({
+            lat: position.coords.latitude,
+            lng: position.coords.longitude
+          });
+        },
+        (error) => {
+          console.error('Geolocation error:', error);
+          toast({
+            title: "Location access denied",
+            description: "Please enable location access to use this app.",
+            variant: "destructive"
+          });
+          setUserLocation({ lat: 37.7749, lng: -122.4194 });
+        }
+      );
+    } else {
+      setUserLocation({ lat: 37.7749, lng: -122.4194 });
+    }
+  }, [toast]);
+
+  const requestRideMutation = useMutation({
+    mutationFn: async (data: { pickup: string; dropoff: string }) => {
+      const response = await api.post('/rides/request', {
+        pickupLat: userLocation?.lat || 37.7749,
+        pickupLng: userLocation?.lng || -122.4194,
+        pickupAddr: data.pickup,
+        dropoffLat: 37.7849,
+        dropoffLng: -122.4094,
+        dropoffAddr: data.dropoff
+      });
+      return response.data;
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Driver assigned!",
+        description: data.message || "Your ride has been confirmed."
+      });
+      setShowSheet(false);
+      setLocation(`/ride/${data.ride.id}`);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Request failed",
+        description: error.response?.data?.error || "Unable to find a nearby driver. Please try again.",
+        variant: "destructive"
+      });
+    }
+  });
 
   const handleRequestRide = (data: { pickup: string; dropoff: string }) => {
-    console.log('Ride requested:', data);
-    setIsLoading(true);
-    
-    setTimeout(() => {
-      setIsLoading(false);
-      setShowSheet(false);
-      console.log('Ride assigned, navigating to status page');
-    }, 2000);
+    requestRideMutation.mutate(data);
   };
 
   return (
@@ -37,12 +87,12 @@ export default function RiderHome({ currentRole = 'RIDER', onRoleChange }: Rider
         user={user} 
         currentRole={currentRole}
         onRoleChange={onRoleChange}
-        onLogout={() => console.log('Logout')} 
+        onLogout={onLogout} 
       />
       
       <div className="relative flex-1">
         <MapView
-          center={{ lat: 37.7749, lng: -122.4194 }}
+          center={userLocation || { lat: 37.7749, lng: -122.4194 }}
           showUserLocation
           onMapReady={() => console.log('Map loaded')}
         />
@@ -67,7 +117,7 @@ export default function RiderHome({ currentRole = 'RIDER', onRoleChange }: Rider
       >
         <RideRequestForm
           onSubmit={handleRequestRide}
-          isLoading={isLoading}
+          isLoading={requestRideMutation.isPending}
           estimatedPrice={1850}
         />
       </BottomSheet>

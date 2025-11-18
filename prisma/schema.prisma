@@ -1,0 +1,97 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  RIDER
+  DRIVER
+  BOTH
+}
+
+enum RideStatus {
+  REQUESTED
+  DRIVER_ASSIGNED
+  EN_ROUTE_PICKUP
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  passwordHash  String
+  name          String
+  role          UserRole       @default(RIDER)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  
+  riderProfile  RiderProfile?
+  driverProfile DriverProfile?
+  ridesAsRider  Ride[]         @relation("RiderRides")
+  ridesAsDriver Ride[]         @relation("DriverRides")
+  sentMessages  Message[]      @relation("SenderMessages")
+}
+
+model RiderProfile {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model DriverProfile {
+  id         String    @id @default(uuid())
+  userId     String    @unique
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isOnline   Boolean   @default(false)
+  lastLat    Float?
+  lastLng    Float?
+  lastSeenAt DateTime?
+  carModel   String?
+  carColor   String?
+  carPlate   String?
+  rating     Float     @default(5.0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+model Ride {
+  id           String     @id @default(uuid())
+  riderId      String
+  rider        User       @relation("RiderRides", fields: [riderId], references: [id])
+  driverId     String?
+  driver       User?      @relation("DriverRides", fields: [driverId], references: [id])
+  status       RideStatus @default(REQUESTED)
+  pickupLat    Float
+  pickupLng    Float
+  pickupAddr   String?
+  dropoffLat   Float
+  dropoffLng   Float
+  dropoffAddr  String?
+  distanceKm   Float?
+  priceCents   Int?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  completedAt  DateTime?
+  
+  messages     Message[]
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  rideId    String
+  ride      Ride     @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User     @relation("SenderMessages", fields: [senderId], references: [id])
+  text      String
+  createdAt DateTime @default(now())
+  
+  @@index([rideId, createdAt])
+}

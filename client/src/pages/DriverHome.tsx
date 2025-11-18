@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import Navbar from "@/components/Navbar";
 import MapView from "@/components/MapView";
 import { Card } from "@/components/ui/card";
@@ -7,45 +8,150 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { MapPin, DollarSign, Clock, Navigation } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { getSocket, initializeSocket } from "@/lib/socket";
+import type { User, Ride } from "@shared/schema";
 
-export default function DriverHome() {
+interface DriverHomeProps {
+  user: User;
+  onRoleChange?: (role: 'RIDER' | 'DRIVER') => void;
+  onLogout: () => void;
+}
+
+export default function DriverHome({ user, onRoleChange, onLogout }: DriverHomeProps) {
   const [isOnline, setIsOnline] = useState(false);
   const [rideRequest, setRideRequest] = useState<any>(null);
-  
-  const user = {
-    name: "Michael Chen",
-    email: "michael@example.com"
-  };
+  const [driverLocation, setDriverLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
 
-  const mockRequest = {
-    rider: {
-      name: "Sarah Johnson",
-      rating: 4.8
-    },
-    pickup: { lat: 37.7749, lng: -122.4194, address: "123 Market St" },
-    dropoff: { lat: 37.7849, lng: -122.4094, address: "456 Mission St" },
-    price: 1850,
-    distance: 2.3
-  };
+  useEffect(() => {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          setDriverLocation({
+            lat: position.coords.latitude,
+            lng: position.coords.longitude
+          });
+        },
+        (error) => {
+          console.error('Geolocation error:', error);
+          setDriverLocation({ lat: 37.7749, lng: -122.4194 });
+        }
+      );
+    } else {
+      setDriverLocation({ lat: 37.7749, lng: -122.4194 });
+    }
+  }, []);
+
+  useEffect(() => {
+    const socket = initializeSocket();
+    if (!socket) return;
+
+    // Listen for new ride requests (primary event)
+    socket.on('ride:newRequest', (ride: Ride) => {
+      console.log('New ride request received:', ride);
+      if (ride.driverId === user.id) {
+        setRideRequest({
+          id: ride.id,
+          rider: {
+            name: (ride as any).rider?.name || 'Rider',
+            rating: 4.8
+          },
+          pickup: {
+            lat: ride.pickupLat,
+            lng: ride.pickupLng,
+            address: ride.pickupAddr || 'Pickup location'
+          },
+          dropoff: {
+            lat: ride.dropoffLat,
+            lng: ride.dropoffLng,
+            address: ride.dropoffAddr || 'Dropoff location'
+          },
+          price: ride.priceCents,
+          distance: ride.distanceKm
+        });
+        
+        toast({
+          title: "New Ride Request!",
+          description: `Pickup: ${ride.pickupAddr || 'Location provided'}`
+        });
+      }
+    });
+
+    // Also listen for ride status updates (backup)
+    socket.on('ride:statusUpdated', (ride: Ride) => {
+      console.log('Ride status updated:', ride);
+      if (ride.driverId === user.id) {
+        if (ride.status === 'DRIVER_ASSIGNED') {
+          setRideRequest({
+            id: ride.id,
+            rider: {
+              name: (ride as any).rider?.name || 'Rider',
+              rating: 4.8
+            },
+            pickup: {
+              lat: ride.pickupLat,
+              lng: ride.pickupLng,
+              address: ride.pickupAddr || 'Pickup location'
+            },
+            dropoff: {
+              lat: ride.dropoffLat,
+              lng: ride.dropoffLng,
+              address: ride.dropoffAddr || 'Dropoff location'
+            },
+            price: ride.priceCents,
+            distance: ride.distanceKm
+          });
+        }
+      }
+    });
+
+    return () => {
+      socket.off('ride:newRequest');
+      socket.off('ride:statusUpdated');
+    };
+  }, [user.id]);
 
   const handleToggleOnline = () => {
     const newStatus = !isOnline;
-    console.log('Driver online status:', newStatus);
-    setIsOnline(newStatus);
+    const socket = getSocket();
     
-    if (newStatus) {
-      setTimeout(() => {
-        console.log('New ride request received');
-        setRideRequest(mockRequest);
-      }, 2000);
-    } else {
-      setRideRequest(null);
+    if (!socket) {
+      toast({
+        title: "Connection error",
+        description: "Unable to connect to server. Please try again.",
+        variant: "destructive"
+      });
+      return;
     }
+
+    socket.emit('driver:updateStatus', {
+      isOnline: newStatus,
+      lat: driverLocation?.lat,
+      lng: driverLocation?.lng
+    });
+
+    socket.once('driver:statusUpdated', (data) => {
+      if (data.success) {
+        setIsOnline(newStatus);
+        toast({
+          title: newStatus ? "You're online" : "You're offline",
+          description: newStatus ? "You'll receive ride requests from nearby riders" : "You won't receive any ride requests"
+        });
+        
+        if (!newStatus) {
+          setRideRequest(null);
+        }
+      }
+    });
   };
 
   const handleAcceptRide = () => {
-    console.log('Ride accepted');
-    setRideRequest(null);
+    if (!rideRequest) return;
+    
+    console.log('Accepting ride:', rideRequest.id);
+    setLocation(`/ride/${rideRequest.id}`);
   };
 
   const handleRejectRide = () => {
@@ -55,12 +161,17 @@ export default function DriverHome() {
 
   return (
     <div className="flex h-screen flex-col">
-      <Navbar user={user} onLogout={() => console.log('Logout')} />
+      <Navbar 
+        user={user} 
+        currentRole="DRIVER"
+        onRoleChange={onRoleChange}
+        onLogout={onLogout} 
+      />
       
       <div className="flex flex-1 flex-col lg:flex-row">
         <div className="relative h-64 lg:h-auto lg:flex-1">
           <MapView
-            center={{ lat: 37.7749, lng: -122.4194 }}
+            center={driverLocation || { lat: 37.7749, lng: -122.4194 }}
             pickup={rideRequest?.pickup}
             dropoff={rideRequest?.dropoff}
             onMapReady={() => console.log('Map ready')}
