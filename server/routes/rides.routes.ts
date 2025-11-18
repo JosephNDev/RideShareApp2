@@ -32,7 +32,10 @@ router.post('/request', requireAuth, async (req: AuthRequest, res) => {
     
     // Find nearest online driver within 5km
     const bbox = getBoundingBox(validatedData.pickupLat, validatedData.pickupLng, 5);
-    const oneMinuteAgo = new Date(Date.now() - 60 * 1000);
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000); // 1 hour window for MVP
+    
+    console.log('Searching for drivers near:', validatedData.pickupLat, validatedData.pickupLng);
+    console.log('Bounding box:', bbox);
     
     const nearbyDrivers = await prisma.driverProfile.findMany({
       where: {
@@ -46,7 +49,7 @@ router.post('/request', requireAuth, async (req: AuthRequest, res) => {
           lte: bbox.maxLng
         },
         lastSeenAt: {
-          gte: oneMinuteAgo
+          gte: oneHourAgo // Changed from 1 minute to 1 hour for MVP
         }
       },
       include: {
@@ -59,6 +62,8 @@ router.post('/request', requireAuth, async (req: AuthRequest, res) => {
         }
       }
     });
+    
+    console.log(`Found ${nearbyDrivers.length} nearby drivers`);
     
     if (nearbyDrivers.length === 0) {
       return res.status(404).json({ 

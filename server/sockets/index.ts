@@ -52,9 +52,17 @@ export function initializeSocketIO(httpServer: HTTPServer) {
     // Handle driver going online/offline
     socket.on('driver:updateStatus', async (data: { isOnline: boolean; lat?: number; lng?: number }) => {
       try {
-        await prisma.driverProfile.update({
+        // Try to update, or create if doesn't exist (upsert)
+        await prisma.driverProfile.upsert({
           where: { userId: user.userId },
-          data: {
+          update: {
+            isOnline: data.isOnline,
+            lastLat: data.lat,
+            lastLng: data.lng,
+            lastSeenAt: new Date()
+          },
+          create: {
+            userId: user.userId,
             isOnline: data.isOnline,
             lastLat: data.lat,
             lastLng: data.lng,
@@ -73,9 +81,15 @@ export function initializeSocketIO(httpServer: HTTPServer) {
     // Handle driver location updates
     socket.on('driver:updateLocation', async (data: { lat: number; lng: number }) => {
       try {
-        await prisma.driverProfile.update({
+        await prisma.driverProfile.upsert({
           where: { userId: user.userId },
-          data: {
+          update: {
+            lastLat: data.lat,
+            lastLng: data.lng,
+            lastSeenAt: new Date()
+          },
+          create: {
+            userId: user.userId,
             lastLat: data.lat,
             lastLng: data.lng,
             lastSeenAt: new Date()

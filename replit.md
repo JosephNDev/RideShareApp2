@@ -5,12 +5,15 @@
 A premium rideshare application built as a full-stack monolith with real-time communication capabilities. The platform enables riders to request rides, get matched with nearby drivers, and track their journey in real-time. Features a mobile-first, dark-mode UI with glassmorphism effects inspired by modern rideshare apps like Uber and Lyft.
 
 **Core Functionality:**
-- User authentication with JWT tokens and refresh mechanism
+- User authentication with JWT tokens and refresh mechanism (15min access, 7day refresh)
 - Dual-role system (riders and drivers can switch between modes)
 - Real-time ride tracking and status updates via WebSockets
-- Geolocation-based driver matching using haversine distance calculations
-- Dynamic pricing based on distance
+- Address geocoding using Nominatim (OpenStreetMap) API
+- Geolocation-based driver matching using haversine distance calculations (5km radius, 1-hour activity window)
+- Dynamic pricing based on distance ($3 base + $1.50/km, $5 minimum)
 - In-ride chat messaging between riders and drivers
+- Automatic DriverProfile creation on first driver mode use (upsert pattern)
+- Atomic driver assignment with transaction-based state management
 
 ## User Preferences
 
