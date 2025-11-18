@@ -1,0 +1,250 @@
+What’s going wrong (short and direct)
+MapView.tsx contains placeholders instead of real map code.
+ The file at client/src/components/MapView.tsx literally has ... where the map should be initialized. There’s no Mapbox (or Leaflet/Google) code being called, so a map can’t load.
+
+
+UI components are also stubbed with ....
+ I detected ... in 63 source files—including many under client/src/components/ui/* that your pages import—so the current app won’t compile end‑to‑end as written. This is separate from the map problem, but it explains why bringing up the full app fails or looks broken.
+
+
+You do have Mapbox dependencies and CSS, but they’re unused.
+
+
+package-lock.json shows mapbox-gl@3.16.0.
+
+
+client/index.html includes the Mapbox GL CSS link.
+
+
+replit.md says you require VITE_MAPBOX_TOKEN.
+ None of that is wired up in MapView.tsx.
+
+
+Center/markers props are present but never rendered.
+ MapView accepts { center, pickup, dropoff, showUserLocation }, but because the map isn’t instantiated, markers/fitBounds never happen.
+
+
+
+The minimal path to a working map
+Since a lot of UI files are incomplete, the quickest way to prove the map works is:
+Replace MapView.tsx with a working Mapbox integration.
+
+
+Add a tiny MapDebug page that only renders the map (no custom UI).
+
+
+Temporarily simplify App.tsx to render MapDebug.
+
+
+Set the VITE_MAPBOX_TOKEN secret in Replit.
+
+
+Run and verify.
+
+
+You can hook it back into your Rider/Driver pages after you confirm it renders.
+
+✅ Copy–paste this into Replit Ghostwriter (one prompt)
+Replit prompt (paste everything below):
+You are editing a Vite + React + TypeScript monorepo with a client at client/.
+ Implement a working Mapbox GL map and a simple debug route so I can verify the map renders even if the rest of the UI isn’t finished. Perform the following exact changes:
+1) Overwrite client/src/components/MapView.tsx with this:
+// client/src/components/MapView.tsx
+import { useEffect, useRef } from "react";
+import mapboxgl, { Map, Marker, LngLatLike } from "mapbox-gl";
+import "mapbox-gl/dist/mapbox-gl.css";
+
+type Location = { lat: number; lng: number; address?: string };
+
+interface MapViewProps {
+  center?: Location;
+  pickup?: Location;
+  dropoff?: Location;
+  showUserLocation?: boolean;
+  onMapReady?: () => void;
+}
+
+export default function MapView({
+  center,
+  pickup,
+  dropoff,
+  showUserLocation,
+  onMapReady,
+}: MapViewProps) {
+  const mapEl = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<Map | null>(null);
+  const pickupRef = useRef<Marker | null>(null);
+  const dropoffRef = useRef<Marker | null>(null);
+
+  // Initialize map once
+  useEffect(() => {
+    if (!mapEl.current || mapRef.current) return;
+
+    const token = import.meta.env.VITE_MAPBOX_TOKEN;
+    if (!token) {
+      console.error("Missing VITE_MAPBOX_TOKEN env var.");
+    }
+    mapboxgl.accessToken = token ?? "";
+
+    const start = center ?? { lat: 37.7749, lng: -122.4194 }; // SF fallback
+
+    const map = new mapboxgl.Map({
+      container: mapEl.current,
+      style: "mapbox://styles/mapbox/streets-v12",
+      center: [start.lng, start.lat],
+      zoom: 12,
+      attributionControl: false,
+    });
+
+    map.addControl(new mapboxgl.NavigationControl(), "bottom-right");
+    if (showUserLocation) {
+      map.addControl(
+        new mapboxgl.GeolocateControl({
+          positionOptions: { enableHighAccuracy: true },
+          trackUserLocation: true,
+        }),
+        "bottom-right"
+      );
+    }
+
+    map.on("load", () => onMapReady?.());
+    mapRef.current = map;
+
+    return () => {
+      pickupRef.current?.remove();
+      dropoffRef.current?.remove();
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  // Pan when center changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !center) return;
+    map.easeTo({
+      center: [center.lng, center.lat] as LngLatLike,
+      duration: 500,
+    });
+  }, [center?.lat, center?.lng]);
+
+  // Add/update markers and fit bounds
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    // Pickup marker
+    if (pickup) {
+      if (!pickupRef.current) {
+        pickupRef.current = new mapboxgl.Marker({ color: "#6d28d9" }); // purple-ish
+      }
+      pickupRef.current.setLngLat([pickup.lng, pickup.lat]).addTo(map);
+    } else {
+      pickupRef.current?.remove();
+      pickupRef.current = null;
+    }
+
+    // Dropoff marker
+    if (dropoff) {
+      if (!dropoffRef.current) {
+        dropoffRef.current = new mapboxgl.Marker({ color: "#ef4444" }); // red
+      }
+      dropoffRef.current.setLngLat([dropoff.lng, dropoff.lat]).addTo(map);
+    } else {
+      dropoffRef.current?.remove();
+      dropoffRef.current = null;
+    }
+
+    // Fit both if present
+    if (pickup && dropoff) {
+      const bounds = new mapboxgl.LngLatBounds();
+      bounds.extend([pickup.lng, pickup.lat]).extend([dropoff.lng, dropoff.lat]);
+      map.fitBounds(bounds, { padding: 60, duration: 600 });
+    }
+  }, [pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng]);
+
+  return (
+    <div className="relative w-full h-[calc(100vh-0px)]">
+      <div ref={mapEl} className="absolute inset-0 rounded-xl overflow-hidden border border-border" />
+    </div>
+  );
+}
+
+2) Create a minimal debug page to render the map without any custom UI:
+// client/src/pages/MapDebug.tsx
+import MapView from "@/components/MapView";
+
+export default function MapDebug() {
+  return (
+    <div className="h-screen w-screen">
+      <MapView
+        center={{ lat: 37.7749, lng: -122.4194 }}
+        pickup={{ lat: 37.779, lng: -122.4194, address: "Civic Center" }}
+        dropoff={{ lat: 37.7599, lng: -122.4148, address: "Mission District" }}
+        showUserLocation
+      />
+    </div>
+  );
+}
+
+3) Temporarily simplify client/src/App.tsx so the app only renders the debug page (avoids incomplete UI imports):
+// client/src/App.tsx
+import MapDebug from "./pages/MapDebug";
+export default function App() {
+  return <MapDebug />;
+}
+
+4) Ensure Mapbox CSS is present.
+ Keep the existing <link href="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.css" rel="stylesheet" /> in client/index.html. We also import the CSS inside MapView.tsx so either path works.
+5) In Replit → Secrets, add VITE_MAPBOX_TOKEN with a valid token.
+ (Required for tiles to load.)
+6) Run npm run dev and open the web view.
+ You should see a Mapbox map centered on SF with two markers.
+ If you see a blank grid or errors about WebGL, check the browser supports WebGL and the token is valid.
+Do not change any other files right now.
+ I only want the map rendering validated. I’ll wire it back to Rider/Driver pages later.
+When done, reply with a summary of changes and confirm the map renders.
+
+After you see the map
+Once you confirm the map renders on / with the simplified App.tsx, you can:
+Switch App.tsx back to your router and pass real props to MapView:
+
+ <MapView
+  center={userLocation ?? { lat: 37.7749, lng: -122.4194 }}
+  pickup={pickupCoords /* from your geocoding */}
+  dropoff={dropoffCoords /* from your geocoding */}
+  showUserLocation
+/>
+
+
+Feed pickupCoords / dropoffCoords from your Nominatim geocoding (the server mentions Nominatim in your docs), or compute them client‑side.
+
+
+
+Other small but important updates (not blocking the map)
+Remove/replace all ... stubs in UI components under client/src/components/ui/*. Those placeholders will break TypeScript and rendering. If you used shadcn, regenerate those components or temporarily stub them with minimal HTML wrappers until you’re ready.
+
+
+Confirm env vars match your docs (replit.md):
+
+
+VITE_MAPBOX_TOKEN (client)
+
+
+DATABASE_URL, JWT_SECRET (server)
+ Missing these won’t stop the debug map but will affect the full app.
+
+
+Keep container height explicit.
+ The map div must have a fixed height (e.g., h-[calc(100vh-64px)]) or it will appear collapsed/“not loading.”
+
+
+
+Why the map didn’t load in your current code
+MapView.tsx is a placeholder: there’s no new mapboxgl.Map(...) call, no markers, no map controls.
+
+
+Even with Mapbox CSS and mapbox-gl installed, nothing will render without initializing the map and giving it a real container with height.
+
+
+The rest of the UI uses incomplete components which would cause additional runtime/compile errors if you try to render the full pages.
