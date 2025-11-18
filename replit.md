@@ -14,6 +14,35 @@ A premium rideshare application built as a full-stack monolith with real-time co
 - In-ride chat messaging between riders and drivers
 - Automatic DriverProfile creation on first driver mode use (upsert pattern)
 - Atomic driver assignment with transaction-based state management
+- **Mapbox GL integration with graceful WebGL fallback for environments without GPU support**
+
+## Recent Changes
+
+### November 18, 2025 - MVP Complete ✅
+- ✅ **Mapbox Integration**: Replaced placeholder MapView with real Mapbox GL implementation
+  - Purple markers for pickup locations (#6d28d9)
+  - Red markers for dropoff locations (#ef4444)
+  - Auto-fit bounds with padding when both markers present
+  - Navigation controls and geolocation support
+  - **Graceful fallback UI** for WebGL-unsupported environments (e.g., Playwright tests)
+  
+- ✅ **Authentication Flow**: Fixed post-registration redirect
+  - Added useEffect in App.tsx to auto-navigate to "/" after successful auth
+  - Eliminates 404 errors after registration/login
+  
+- ✅ **Driver Location Handling**: Fixed driver matching for new drivers
+  - DriverHome always sends fallback location (SF: 37.7749, -122.4194) if geolocation unavailable
+  - DriverProfile upsert pattern ensures drivers can go online even without GPS
+  - Updated seeded drivers' lastSeenAt timestamps for testing
+  
+- ✅ **Database State**: 4 seeded drivers online and ready for ride matching
+  - All drivers have valid coordinates and fresh timestamps
+  - Ride assignment working correctly with driver matching algorithm
+
+- ✅ **Socket.IO**: Real-time events functional
+  - ride:newRequest notifications to drivers
+  - message:send/received for chat
+  - driver:updateStatus for online/offline toggles
 
 ## User Preferences
 

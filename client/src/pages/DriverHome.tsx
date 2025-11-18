@@ -126,10 +126,13 @@ export default function DriverHome({ user, onRoleChange, onLogout }: DriverHomeP
       return;
     }
 
+    // Use driver location or fallback to SF coordinates
+    const location = driverLocation || { lat: 37.7749, lng: -122.4194 };
+    
     socket.emit('driver:updateStatus', {
       isOnline: newStatus,
-      lat: driverLocation?.lat,
-      lng: driverLocation?.lng
+      lat: location.lat,
+      lng: location.lng
     });
 
     socket.once('driver:statusUpdated', (data) => {

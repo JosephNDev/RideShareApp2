@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Switch, Route } from "wouter";
+import { useState, useEffect } from "react";
+import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -18,6 +18,14 @@ function Router() {
   const [currentRole, setCurrentRole] = useState<'RIDER' | 'DRIVER'>('RIDER');
   const { user, isLoading, isAuthenticated, login, register, logout } = useAuth();
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
+
+  // Redirect to home after authentication
+  useEffect(() => {
+    if (isAuthenticated && !isLoading) {
+      setLocation('/');
+    }
+  }, [isAuthenticated, isLoading, setLocation]);
 
   const handleLogin = async (email: string, password: string) => {
     try {
