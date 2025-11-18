@@ -3,14 +3,17 @@ import Navbar from "@/components/Navbar";
 import MapView from "@/components/MapView";
 import BottomSheet from "@/components/BottomSheet";
 import RideRequestForm from "@/components/RideRequestForm";
-import SkeletonLoader from "@/components/SkeletonLoader";
 import { Button } from "@/components/ui/button";
 import { MapPin } from "lucide-react";
 
-export default function RiderHome() {
+interface RiderHomeProps {
+  currentRole?: 'RIDER' | 'DRIVER';
+  onRoleChange?: (role: 'RIDER' | 'DRIVER') => void;
+}
+
+export default function RiderHome({ currentRole = 'RIDER', onRoleChange }: RiderHomeProps) {
   const [showSheet, setShowSheet] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [mapReady, setMapReady] = useState(false);
   
   const user = {
     name: "Sarah Johnson",
@@ -30,18 +33,18 @@ export default function RiderHome() {
 
   return (
     <div className="flex h-screen flex-col">
-      <Navbar user={user} onLogout={() => console.log('Logout')} />
+      <Navbar 
+        user={user} 
+        currentRole={currentRole}
+        onRoleChange={onRoleChange}
+        onLogout={() => console.log('Logout')} 
+      />
       
       <div className="relative flex-1">
-        {!mapReady && <SkeletonLoader />}
-        
         <MapView
           center={{ lat: 37.7749, lng: -122.4194 }}
           showUserLocation
-          onMapReady={() => {
-            console.log('Map loaded');
-            setMapReady(true);
-          }}
+          onMapReady={() => console.log('Map loaded')}
         />
 
         <Button

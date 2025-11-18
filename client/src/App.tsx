@@ -7,12 +7,14 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import Login from "@/pages/Login";
 import Register from "@/pages/Register";
 import RiderHome from "@/pages/RiderHome";
+import DriverHome from "@/pages/DriverHome";
 import RideStatusPage from "@/pages/RideStatus";
 import NotFound from "@/pages/not-found";
 
 function Router() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
+  const [currentRole, setCurrentRole] = useState<'RIDER' | 'DRIVER'>('RIDER');
 
   const handleLogin = (email: string, password: string) => {
     console.log('User logged in:', email);
@@ -27,6 +29,11 @@ function Router() {
   const handleLogout = () => {
     console.log('User logged out');
     setIsAuthenticated(false);
+  };
+
+  const handleRoleChange = (role: 'RIDER' | 'DRIVER') => {
+    console.log('Role changed to:', role);
+    setCurrentRole(role);
   };
 
   if (!isAuthenticated) {
@@ -45,8 +52,16 @@ function Router() {
 
   return (
     <Switch>
-      <Route path="/" component={RiderHome} />
-      <Route path="/ride/:id" component={RideStatusPage} />
+      <Route path="/">
+        {currentRole === 'RIDER' ? (
+          <RiderHome currentRole={currentRole} onRoleChange={handleRoleChange} />
+        ) : (
+          <DriverHome />
+        )}
+      </Route>
+      <Route path="/ride/:id">
+        <RideStatusPage currentRole={currentRole} onRoleChange={handleRoleChange} />
+      </Route>
       <Route component={NotFound} />
     </Switch>
   );
